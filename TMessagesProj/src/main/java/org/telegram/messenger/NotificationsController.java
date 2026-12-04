@@ -5203,8 +5203,8 @@ public class NotificationsController extends BaseController implements Notificat
 
             if (chat != null) {
                 Person.Builder personBuilder = new Person.Builder().setName(name);
-                if (avatarFile != null && avatarFile.exists() && Build.VERSION.SDK_INT >= 28) {
-                    loadRoundAvatar(dialogId, avatarFile, personBuilder);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    loadRoundAvatar(dialogId, avatarFile, photoPath, personBuilder);
                 }
                 personCache.put(-chat.id, personBuilder.build());
             }
@@ -5274,7 +5274,7 @@ public class NotificationsController extends BaseController implements Notificat
                     if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
                         Person.Builder personBuilder = new Person.Builder().setName(LocaleController.getString(R.string.FromYou));
                         File avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
-                        loadRoundAvatar(getUserConfig().getClientUserId(), avatar, personBuilder);
+                        loadRoundAvatar(getUserConfig().getClientUserId(), avatar, sender.photo.photo_small, personBuilder);
                         selfPerson = personBuilder.build();
                         personCache.put(selfUserId, selfPerson);
                     }
@@ -5411,8 +5411,10 @@ public class NotificationsController extends BaseController implements Notificat
                         Person.Builder personBuilder = new Person.Builder().setName(personName);
                         if (preview[0] && !DialogObject.isEncryptedDialog(dialogId) && Build.VERSION.SDK_INT >= 28) {
                             File avatar = null;
+                            TLRPC.FileLocation avatarLocation = null;
                             if (DialogObject.isUserDialog(dialogId) || isChannel) {
                                 avatar = avatarFile;
+                                avatarLocation = photoPath;
                             } else {
                                 long fromId = messageObject.getSenderId();
                                 TLRPC.User sender = getMessagesController().getUser(fromId);
@@ -5423,6 +5425,7 @@ public class NotificationsController extends BaseController implements Notificat
                                     }
                                 }
                                 if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
+                                    avatarLocation = sender.photo.photo_small;
                                     avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
                                 }
                             }
@@ -5439,7 +5442,7 @@ public class NotificationsController extends BaseController implements Notificat
                                     }
                                 }
                             }
-                            loadRoundAvatar(dialogId, avatar, personBuilder);
+                            loadRoundAvatar(dialogId, avatar, avatarLocation, personBuilder);
                         }
                         person = personBuilder.build();
                         personCache.put(uid, person);
@@ -5895,6 +5898,27 @@ public class NotificationsController extends BaseController implements Notificat
             avatars.clear();
         }
         return new Pair<>(storiesCount, hidden);
+    }
+
+    /** 头像文件通常不在磁盘上（Telegram 把头像放内存/缓存 DB），这里再给一条内存缓存兜底。 */
+    public static Person.Builder loadRoundAvatar(long dialogId, File avatar, TLRPC.FileLocation location, Person.Builder personBuilder) {
+        if (avatar != null && avatar.exists()) {
+            return loadRoundAvatar(dialogId, avatar, personBuilder);
+        }
+        if (location != null) {
+            try {
+                BitmapDrawable cached = ImageLoader.getInstance().getImageFromMemory(location, null, null);
+                if (cached == null) {
+                    cached = ImageLoader.getInstance().getImageFromMemory(location, null, "50_50");
+                }
+                if (cached != null && cached.getBitmap() != null) {
+                    personBuilder.setIcon(IconCompat.createWithBitmap(cached.getBitmap()));
+                }
+            } catch (Throwable ignore) {
+
+            }
+        }
+        return personBuilder;
     }
 
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder) {
