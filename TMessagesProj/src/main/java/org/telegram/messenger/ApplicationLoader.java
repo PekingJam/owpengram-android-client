@@ -357,7 +357,6 @@ public class ApplicationLoader extends Application {
 
         AndroidUtilities.runOnUIThread(() -> {
             ApplicationLoader.ensureBackgroundWorkEnabled();
-            ApplicationLoader.startPushService();
         });
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
@@ -374,14 +373,6 @@ public class ApplicationLoader extends Application {
 
     private static final String BACKGROUND_MIGRATION_KEY = "owpengramBackgroundV1";
 
-    public static boolean isPushServiceEnabled() {
-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        if (preferences.contains("pushService")) {
-            return preferences.getBoolean("pushService", true);
-        }
-        return MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", BuildVars.FORCE_BACKGROUND_WORK);
-    }
-
     public static void ensureBackgroundWorkEnabled() {
         if (!BuildVars.FORCE_BACKGROUND_WORK) {
             return;
@@ -389,7 +380,6 @@ public class ApplicationLoader extends Application {
         SharedPreferences global = MessagesController.getGlobalNotificationsSettings();
         if (!global.getBoolean(BACKGROUND_MIGRATION_KEY, false)) {
             global.edit()
-                    .putBoolean("pushService", true)
                     .putBoolean("pushConnection", true)
                     .putBoolean(BACKGROUND_MIGRATION_KEY, true)
                     .apply();
@@ -399,37 +389,11 @@ public class ApplicationLoader extends Application {
                 }
                 SharedPreferences main = MessagesController.getMainSettings(a);
                 main.edit()
-                        .putBoolean("keepAliveService", true)
                         .putBoolean("backgroundConnection", true)
                         .apply();
                 MessagesController messagesController = MessagesController.getInstance(a);
-                messagesController.keepAliveService = true;
                 messagesController.backgroundConnection = true;
                 ConnectionsManager.getInstance(a).setPushConnectionEnabled(true);
-            }
-        }
-    }
-
-    public static void startPushService() {
-        if (applicationContext == null) {
-            return;
-        }
-        if (isPushServiceEnabled()) {
-            try {
-                Intent intent = new Intent(applicationContext, NotificationsService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    applicationContext.startForegroundService(intent);
-                } else {
-                    applicationContext.startService(intent);
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-        } else {
-            try {
-                applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
-            } catch (Throwable ignore) {
-
             }
         }
     }

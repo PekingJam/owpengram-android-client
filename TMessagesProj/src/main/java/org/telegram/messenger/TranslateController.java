@@ -98,11 +98,9 @@ public class TranslateController extends BaseController {
         if (!isChatTranslateEnabled()) {
             return false;
         }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
-        return (
-            UserConfig.getInstance(currentAccount).isPremium() ||
-            chat != null && chat.autotranslation
-        );
+        // 自建服务端的 premium 标记没有下发到客户端（UserConfig.isPremium() 恒 false），
+        // 而本 fork 的翻译实际走客户端 Google 端点、不占服务端额度，所以这里不再要求 premium。
+        return true;
     }
 
     private Boolean chatTranslateEnabled;
@@ -192,8 +190,10 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isDialogTranslatable(long dialogId) {
+        // 自建服务端没有 translateText 提供方（返回 TRANSLATIONS_DISABLED），翻译走客户端
+        // Google 端点；这里不再要求本地语言探测把会话加入 translatableDialogs，否则
+        // 以中文为主的会话根本不会出现「翻译」入口。
         return (
-            translatableDialogs.contains(dialogId) &&
             isFeatureAvailable(dialogId) &&
             !DialogObject.isEncryptedDialog(dialogId) &&
             getUserConfig().getClientUserId() != dialogId
@@ -202,6 +202,8 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isTranslateDialogHidden(long dialogId) {
+        // 语义：true = 该会话禁用了翻译。自己显式关掉过，或服务端 userFull/chatFull 标了
+        // translations_disabled 才算禁用；未加载 full 时按可用处理（false）。
         if (hideTranslateDialogs.contains(dialogId)) {
             return true;
         }
@@ -1170,7 +1172,7 @@ public class TranslateController extends BaseController {
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(isTranscription, ids.get(i), TranslateAlert2.preprocess(texts.get(i), translated.get(i)), toLanguage);
                         }
-                    } else if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
+                    } else if (err != null) {
                         for (int i = 0; i < ids.size(); ++i) {
                             final int id = ids.get(i);
                             final Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> _callback = callbacks.get(i);

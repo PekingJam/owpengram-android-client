@@ -13,6 +13,8 @@ import androidx.annotation.NonNull;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
+import org.telegram.tgnet.ConnectionsManager;
+
 import java.util.Map;
 
 public class GcmPushListenerService extends FirebaseMessagingService {
@@ -25,6 +27,16 @@ public class GcmPushListenerService extends FirebaseMessagingService {
 
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("FCM received data: " + data + " from: " + from);
+        }
+
+        // 自建 owpengram 服务端的「唤醒推送」：只带 wake=1，不含消息内容。
+        // 连上来跑 getDifference，通知由正常的 update 流程生成。
+        if (data.containsKey("wake")) {
+            AndroidUtilities.runOnUIThread(() -> {
+                ApplicationLoader.postInitApplication();
+                ConnectionsManager.getInstance(UserConfig.selectedAccount).resumeNetworkMaybe();
+            });
+            return;
         }
 
         PushListenerController.processRemoteMessage(PushListenerController.PUSH_TYPE_FIREBASE, data.get("p"), time);

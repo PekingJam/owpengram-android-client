@@ -493,12 +493,6 @@
             android:foregroundServiceType="mediaPlayback"
         />
         <service
-            android:name=".NotificationsService"
-            android:enabled="true"
-            android:exported="true"
-            android:foregroundServiceType="dataSync"
-        />
-        <service
             android:name=".NotificationRepeat"
             android:exported="false"
             android:foregroundServiceType="dataSync"
