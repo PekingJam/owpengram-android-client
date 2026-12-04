@@ -2884,6 +2884,33 @@ public class ImageLoader {
         });
     }
 
+    /** 忽略 filter 的缓存查询：头像可能以任意尺寸 key（如 "50_50@…"）存在于内存里。 */
+    public BitmapDrawable getImageFromMemoryAnyFilter(TLObject fileLocation) {
+        if (!(fileLocation instanceof TLRPC.FileLocation)) {
+            return null;
+        }
+        TLRPC.FileLocation location = (TLRPC.FileLocation) fileLocation;
+        String base = location.volume_id + "_" + location.local_id;
+        BitmapDrawable drawable = findInCacheByBase(memCache, base);
+        if (drawable == null) {
+            drawable = findInCacheByBase(smallImagesMemCache, base);
+        }
+        return drawable;
+    }
+
+    private static BitmapDrawable findInCacheByBase(LruCache<BitmapDrawable> cache, String base) {
+        if (cache == null) {
+            return null;
+        }
+        for (Map.Entry<String, BitmapDrawable> entry : cache.entrySet()) {
+            String key = entry.getKey();
+            if (key != null && (key.equals(base) || key.startsWith(base + "@"))) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
     public BitmapDrawable getImageFromMemory(TLObject fileLocation, String httpUrl, String filter) {
         if (fileLocation == null && httpUrl == null) {
             return null;

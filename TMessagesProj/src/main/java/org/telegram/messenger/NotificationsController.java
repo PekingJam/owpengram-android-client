@@ -98,6 +98,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 public class NotificationsController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
@@ -5185,6 +5186,9 @@ public class NotificationsController extends BaseController implements Notificat
                 if (img == null) {
                     img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
                 }
+                if (img == null) {
+                    img = ImageLoader.getInstance().getImageFromMemoryAnyFilter(photoPath);
+                }
                 if (img != null) {
                     avatarBitmap = img.getBitmap();
                 } else {
@@ -5900,6 +5904,54 @@ public class NotificationsController extends BaseController implements Notificat
         return new Pair<>(storiesCount, hidden);
     }
 
+    /** 从网络拉一张头像（通知线程上短暂等待），拉不到就返回 null。 */
+    public static Bitmap loadAvatarSync(TLRPC.FileLocation location, int timeoutMs) {
+        if (location == null) {
+            return null;
+        }
+        final CountDownLatch latch = new CountDownLatch(1);
+        final Bitmap[] holder = new Bitmap[1];
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                ImageReceiver receiver = new ImageReceiver();
+                receiver.setImage(ImageLocation.getForLocal(location), "50_50", null, null, null, 0);
+                receiver.setDelegate((imageReceiver, set, thumb, memCache) -> {
+                    Bitmap bitmap = imageReceiver.getBitmap();
+                    if (set && bitmap != null) {
+                        holder[0] = bitmap;
+                    }
+                    latch.countDown();
+                });
+                ImageLoader.getInstance().loadImageForImageReceiver(receiver);
+            } catch (Throwable ignore) {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignore) {
+        }
+        return holder[0];
+    }
+
+    public static Bitmap makeCircleBitmap(Bitmap src, int size) {
+        try {
+            Bitmap output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(output);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            BitmapShader shader = new BitmapShader(src, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP);
+            float scale = Math.max((float) size / src.getWidth(), (float) size / src.getHeight());
+            Matrix matrix = new Matrix();
+            matrix.postScale(scale, scale);
+            shader.setLocalMatrix(matrix);
+            paint.setShader(shader);
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
+            return output;
+        } catch (Throwable ignore) {
+            return src;
+        }
+    }
+
     private static final int[] AVATAR_COLORS = {0xffe17076, 0xff7bc862, 0xffe5ca77, 0xff65aadd, 0xffa695e7, 0xffee7aab, 0xff6ec9cb, 0xfffaa774};
 
     /** 头像拿不到时的兜底：按名字生成彩色圆 + 首字母，别让通知里出现白圈。 */
@@ -5940,8 +5992,22 @@ public class NotificationsController extends BaseController implements Notificat
                 if (cached == null) {
                     cached = ImageLoader.getInstance().getImageFromMemory(location, null, "50_50");
                 }
+                if (cached == null) {
+                    cached = ImageLoader.getInstance().getImageFromMemoryAnyFilter(location);
+                }
                 if (cached != null && cached.getBitmap() != null) {
                     personBuilder.setIcon(IconCompat.createWithBitmap(cached.getBitmap()));
+                    return personBuilder;
+                }
+            } catch (Throwable ignore) {
+
+            }
+        }
+        if (location != null) {
+            try {
+                Bitmap downloaded = loadAvatarSync(location, 1500);
+                if (downloaded != null) {
+                    personBuilder.setIcon(IconCompat.createWithBitmap(makeCircleBitmap(downloaded, AndroidUtilities.dp(50))));
                     return personBuilder;
                 }
             } catch (Throwable ignore) {
