@@ -97,8 +97,10 @@ android {
             debuggable false
             jniDebuggable false
             signingConfig signingConfigs.release
-            minifyEnabled true
-            shrinkResources true
+            // -PnoR8 跳过 R8（迭代调试用）：包名/签名不变，安装后仍保留登录数据，
+            // 单次增量编译从约 12 分钟降到几分钟；正式出包不要带这个参数。
+            minifyEnabled !project.hasProperty('noR8')
+            shrinkResources !project.hasProperty('noR8')
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
             ndk.debugSymbolLevel = 'FULL'
