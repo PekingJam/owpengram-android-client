@@ -5178,21 +5178,25 @@ public class NotificationsController extends BaseController implements Notificat
 
             if (photoPath != null) {
                 avatarFile = getFileLoader().getPathToAttach(photoPath, true);
-                if (Build.VERSION.SDK_INT < 28) {
-                    BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
-                    if (img != null) {
-                        avatarBitmap = img.getBitmap();
-                    } else {
-                        try {
-                            if (avatarFile.exists()) {
-                                float scaleFactor = 160.0f / AndroidUtilities.dp(50);
-                                BitmapFactory.Options options = new BitmapFactory.Options();
-                                options.inSampleSize = scaleFactor < 1 ? 1 : (int) scaleFactor;
-                                avatarBitmap = BitmapFactory.decodeFile(avatarFile.getAbsolutePath(), options);
-                            }
-                        } catch (Throwable ignore) {
-
+                // API 28+ 原本只把头像塞进 MessagingStyle 的 Person 图标，Android 12 上
+                // 单聊通知左侧大图标就是空的（白圈）。这里统一给 largeIcon 也解一张，
+                // 文件不存在时保持 null，由系统回落到应用图标。
+                BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, null);
+                if (img == null) {
+                    img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
+                }
+                if (img != null) {
+                    avatarBitmap = img.getBitmap();
+                } else {
+                    try {
+                        if (avatarFile.exists()) {
+                            float scaleFactor = 160.0f / AndroidUtilities.dp(50);
+                            BitmapFactory.Options options = new BitmapFactory.Options();
+                            options.inSampleSize = scaleFactor < 1 ? 1 : (int) scaleFactor;
+                            avatarBitmap = BitmapFactory.decodeFile(avatarFile.getAbsolutePath(), options);
                         }
+                    } catch (Throwable ignore) {
+
                     }
                 }
             }
@@ -5735,6 +5739,12 @@ public class NotificationsController extends BaseController implements Notificat
             }
             if (avatarBitmap != null) {
                 builder.setLargeIcon(avatarBitmap);
+            } else {
+                // 没有会话头像时不要让系统留一个白圈：回落到应用图标。
+                Bitmap fallback = BitmapFactory.decodeResource(ApplicationLoader.applicationContext.getResources(), R.mipmap.ic_launcher);
+                if (fallback != null) {
+                    builder.setLargeIcon(fallback);
+                }
             }
 
             if (!AndroidUtilities.needShowPasscode(false) && !SharedConfig.isWaitingForPasscodeEnter) {
