@@ -45273,6 +45273,19 @@ public class ChatActivity extends BaseFragment implements
             });
         }
 
+        if (!isMail && !isHashtag) {
+            options.add(R.drawable.action_share, getString(R.string.ShareLink), () -> {
+                try {
+                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                    shareIntent.setType("text/plain");
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, str);
+                    getParentActivity().startActivity(Intent.createChooser(shareIntent, getString(R.string.ShareLink)));
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
+        }
+
         dialog.setItemOptions(options);
         if (str != null && str.startsWith("mailto:")) {
             SpannableString s = new SpannableString(str.substring(7));

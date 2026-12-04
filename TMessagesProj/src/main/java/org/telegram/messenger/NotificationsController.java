@@ -5204,7 +5204,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (chat != null) {
                 Person.Builder personBuilder = new Person.Builder().setName(name);
                 if (Build.VERSION.SDK_INT >= 28) {
-                    loadRoundAvatar(dialogId, avatarFile, photoPath, personBuilder);
+                    loadRoundAvatar(dialogId, avatarFile, photoPath, personBuilder, name);
                 }
                 personCache.put(-chat.id, personBuilder.build());
             }
@@ -5274,7 +5274,7 @@ public class NotificationsController extends BaseController implements Notificat
                     if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
                         Person.Builder personBuilder = new Person.Builder().setName(LocaleController.getString(R.string.FromYou));
                         File avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
-                        loadRoundAvatar(getUserConfig().getClientUserId(), avatar, sender.photo.photo_small, personBuilder);
+                        loadRoundAvatar(getUserConfig().getClientUserId(), avatar, sender.photo.photo_small, personBuilder, LocaleController.getString(R.string.FromYou));
                         selfPerson = personBuilder.build();
                         personCache.put(selfUserId, selfPerson);
                     }
@@ -5442,7 +5442,7 @@ public class NotificationsController extends BaseController implements Notificat
                                     }
                                 }
                             }
-                            loadRoundAvatar(dialogId, avatar, avatarLocation, personBuilder);
+                            loadRoundAvatar(dialogId, avatar, avatarLocation, personBuilder, personName == null ? null : personName.toString());
                         }
                         person = personBuilder.build();
                         personCache.put(uid, person);
@@ -5900,8 +5900,37 @@ public class NotificationsController extends BaseController implements Notificat
         return new Pair<>(storiesCount, hidden);
     }
 
+    private static final int[] AVATAR_COLORS = {0xffe17076, 0xff7bc862, 0xffe5ca77, 0xff65aadd, 0xffa695e7, 0xffee7aab, 0xff6ec9cb, 0xfffaa774};
+
+    /** 头像拿不到时的兜底：按名字生成彩色圆 + 首字母，别让通知里出现白圈。 */
+    private static void applyLetterAvatar(String name, Person.Builder personBuilder) {
+        try {
+            String trimmed = name == null ? "" : name.trim();
+            String letter = trimmed.isEmpty() ? "?" : trimmed.substring(0, 1).toUpperCase();
+            int size = AndroidUtilities.dp(50);
+            Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(AVATAR_COLORS[Math.abs(trimmed.hashCode()) % AVATAR_COLORS.length]);
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
+            paint.setColor(0xffffffff);
+            paint.setTextSize(size * 0.42f);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(AndroidUtilities.bold());
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            canvas.drawText(letter, size / 2f, size / 2f - (fm.ascent + fm.descent) / 2f, paint);
+            personBuilder.setIcon(IconCompat.createWithBitmap(bitmap));
+        } catch (Throwable ignore) {
+
+        }
+    }
+
     /** 头像文件通常不在磁盘上（Telegram 把头像放内存/缓存 DB），这里再给一条内存缓存兜底。 */
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, TLRPC.FileLocation location, Person.Builder personBuilder) {
+        return loadRoundAvatar(dialogId, avatar, location, personBuilder, null);
+    }
+
+    public static Person.Builder loadRoundAvatar(long dialogId, File avatar, TLRPC.FileLocation location, Person.Builder personBuilder, String fallbackName) {
         if (avatar != null && avatar.exists()) {
             return loadRoundAvatar(dialogId, avatar, personBuilder);
         }
@@ -5913,10 +5942,14 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (cached != null && cached.getBitmap() != null) {
                     personBuilder.setIcon(IconCompat.createWithBitmap(cached.getBitmap()));
+                    return personBuilder;
                 }
             } catch (Throwable ignore) {
 
             }
+        }
+        if (fallbackName != null) {
+            applyLetterAvatar(fallbackName, personBuilder);
         }
         return personBuilder;
     }
